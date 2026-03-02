@@ -1,0 +1,223 @@
+version: "3.9"
+
+networks:
+  myheart-net:
+    driver: bridge
+
+volumes:
+  pg-auth:
+  pg-patient:
+  pg-appointment:
+  pg-billing:
+  pg-records:
+  pg-pharmacy:
+  pg-notification:
+  mongodb-data:
+
+# ─── REUSABLE ANCHORS ─────────────────────────────────────────────────────────
+x-pg-healthcheck: &pg-hc
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U admin -d postgres"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+
+x-restart: &restart
+  restart: unless-stopped
+  networks:
+    - myheart-net
+
+services:
+
+  # ══════════════════════════════════════════════════════
+  #  DATABASES
+  # ══════════════════════════════════════════════════════
+
+  postgres-auth:
+    image: postgres:15-alpine
+    container_name: postgres-auth
+    environment: { POSTGRES_DB: auth_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-auth:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  postgres-patient:
+    image: postgres:15-alpine
+    container_name: postgres-patient
+    environment: { POSTGRES_DB: patients_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-patient:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  postgres-appointment:
+    image: postgres:15-alpine
+    container_name: postgres-appointment
+    environment: { POSTGRES_DB: appointments_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-appointment:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  postgres-billing:
+    image: postgres:15-alpine
+    container_name: postgres-billing
+    environment: { POSTGRES_DB: billing_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-billing:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  postgres-records:
+    image: postgres:15-alpine
+    container_name: postgres-records
+    environment: { POSTGRES_DB: records_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-records:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  postgres-pharmacy:
+    image: postgres:15-alpine
+    container_name: postgres-pharmacy
+    environment: { POSTGRES_DB: pharmacy_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-pharmacy:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  postgres-notification:
+    image: postgres:15-alpine
+    container_name: postgres-notification
+    environment: { POSTGRES_DB: notification_db, POSTGRES_USER: admin, POSTGRES_PASSWORD: password }
+    volumes: [pg-notification:/var/lib/postgresql/data]
+    <<: [*pg-hc, *restart]
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    environment: { MONGO_INITDB_ROOT_USERNAME: admin, MONGO_INITDB_ROOT_PASSWORD: password }
+    volumes: [mongodb-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    <<: *restart
+
+  # ══════════════════════════════════════════════════════
+  #  MICROSERVICES
+  # ══════════════════════════════════════════════════════
+
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    ports: ["3000:3000"]
+    environment:
+      DB_HOST: postgres-auth
+      DB_NAME: auth_db
+      DB_USER: admin
+      DB_PASS: password
+      JWT_SECRET: myheart_secret_key_2024
+    depends_on:
+      postgres-auth: { condition: service_healthy }
+    <<: *restart
+
+  patient-service:
+    build: ./patient-service
+    container_name: patient-service
+    ports: ["3001:3001"]
+    environment: { DB_HOST: postgres-patient, DB_NAME: patients_db, DB_USER: admin, DB_PASS: password }
+    depends_on:
+      postgres-patient: { condition: service_healthy }
+    <<: *restart
+
+  appointment-service:
+    build: ./appointment-service
+    container_name: appointment-service
+    ports: ["3002:3002"]
+    environment:
+      DB_HOST: postgres-appointment
+      DB_NAME: appointments_db
+      DB_USER: admin
+      DB_PASS: password
+      BILLING_SERVICE_URL: http://billing-service:3003
+      NOTIFICATION_SERVICE_URL: http://notification-service:3007
+    depends_on:
+      postgres-appointment: { condition: service_healthy }
+    <<: *restart
+
+  billing-service:
+    build: ./billing-service
+    container_name: billing-service
+    ports: ["3003:3003"]
+    environment: { DB_HOST: postgres-billing, DB_NAME: billing_db, DB_USER: admin, DB_PASS: password }
+    depends_on:
+      postgres-billing: { condition: service_healthy }
+    <<: *restart
+
+  laboratory-service:
+    build: ./laboratory-service
+    container_name: laboratory-service
+    ports: ["3004:3004"]
+    environment:
+      MONGO_URI: mongodb://admin:password@mongodb:27017/
+    depends_on:
+      mongodb: { condition: service_healthy }
+    <<: *restart
+
+  medical-records-service:
+    build: ./medical-records-service
+    container_name: medical-records-service
+    ports: ["3005:3005"]
+    environment: { DB_HOST: postgres-records, DB_NAME: records_db, DB_USER: admin, DB_PASS: password }
+    depends_on:
+      postgres-records: { condition: service_healthy }
+    <<: *restart
+
+  pharmacy-service:
+    build: ./pharmacy-service
+    container_name: pharmacy-service
+    ports: ["3006:3006"]
+    environment: { DB_HOST: postgres-pharmacy, DB_NAME: pharmacy_db, DB_USER: admin, DB_PASS: password }
+    depends_on:
+      postgres-pharmacy: { condition: service_healthy }
+    <<: *restart
+
+  notification-service:
+    build: ./notification-service
+    container_name: notification-service
+    ports: ["3007:3007"]
+    environment: { DB_HOST: postgres-notification, DB_NAME: notification_db, DB_USER: admin, DB_PASS: password }
+    depends_on:
+      postgres-notification: { condition: service_healthy }
+    <<: *restart
+
+  # ══════════════════════════════════════════════════════
+  #  API GATEWAY  (single entry point)
+  # ══════════════════════════════════════════════════════
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports: ["8080:8080"]
+    environment:
+      JWT_SECRET: myheart_secret_key_2024
+      AUTH_SERVICE_URL:          http://auth-service:3000
+      PATIENT_SERVICE_URL:       http://patient-service:3001
+      APPOINTMENT_SERVICE_URL:   http://appointment-service:3002
+      BILLING_SERVICE_URL:       http://billing-service:3003
+      LABORATORY_SERVICE_URL:    http://laboratory-service:3004
+      RECORDS_SERVICE_URL:       http://medical-records-service:3005
+      PHARMACY_SERVICE_URL:      http://pharmacy-service:3006
+      NOTIFICATION_SERVICE_URL:  http://notification-service:3007
+    depends_on:
+      - auth-service
+      - patient-service
+      - appointment-service
+      - billing-service
+      - laboratory-service
+      - medical-records-service
+      - pharmacy-service
+      - notification-service
+    <<: *restart
+
+  # ══════════════════════════════════════════════════════
+  #  FRONTEND
+  # ══════════════════════════════════════════════════════
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports: ["3080:80"]
+    depends_on: [api-gateway]
+    <<: *restart

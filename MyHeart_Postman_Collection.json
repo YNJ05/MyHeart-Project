@@ -1,0 +1,1108 @@
+{
+  "info": {
+    "name": "MyHeart — Microservices API",
+    "description": "Collection complète pour tester l'architecture microservices MyHeart.\n\n**Setup :**\n1. Lancer le projet : `docker-compose up --build`\n2. Exécuter la requête **Login** dans le dossier Auth\n3. Le token JWT est automatiquement sauvegardé dans la variable `{{token}}`\n4. Toutes les autres requêtes l'utilisent automatiquement\n\n**URL de base :** http://localhost:8080",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gateway",        "value": "http://localhost:8080",  "type": "string" },
+    { "key": "auth_url",       "value": "http://localhost:3000",  "type": "string" },
+    { "key": "patient_url",    "value": "http://localhost:3001",  "type": "string" },
+    { "key": "appointment_url","value": "http://localhost:3002",  "type": "string" },
+    { "key": "billing_url",    "value": "http://localhost:3003",  "type": "string" },
+    { "key": "lab_url",        "value": "http://localhost:3004",  "type": "string" },
+    { "key": "records_url",    "value": "http://localhost:3005",  "type": "string" },
+    { "key": "pharmacy_url",   "value": "http://localhost:3006",  "type": "string" },
+    { "key": "notif_url",      "value": "http://localhost:3007",  "type": "string" },
+    { "key": "token",          "value": "",                        "type": "string" },
+    { "key": "patient_id",     "value": "1",                       "type": "string" },
+    { "key": "appointment_id", "value": "1",                       "type": "string" },
+    { "key": "invoice_id",     "value": "1",                       "type": "string" },
+    { "key": "report_id",      "value": "",                        "type": "string" },
+    { "key": "record_id",      "value": "1",                       "type": "string" },
+    { "key": "prescription_id","value": "1",                       "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+
+    {
+      "name": "🌐 API Gateway",
+      "description": "Vérification du gateway et de la connectivité",
+      "item": [
+        {
+          "name": "Health Check Gateway",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/health", "host": ["{{gateway}}"], "path": ["health"] },
+            "description": "Vérifie que l'API Gateway est opérationnel et liste tous les services disponibles."
+          },
+          "response": []
+        },
+        {
+          "name": "Route inconnue (404)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/unknown", "host": ["{{gateway}}"], "path": ["api","unknown"] },
+            "description": "Teste la gestion des routes inconnues."
+          },
+          "response": []
+        },
+        {
+          "name": "Accès protégé sans token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/patients", "host": ["{{gateway}}"], "path": ["api","patients"] },
+            "description": "Doit retourner 401 — token manquant."
+          },
+          "response": []
+        },
+        {
+          "name": "Accès avec token invalide (403)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer token_invalide_ici" }],
+            "url": { "raw": "{{gateway}}/api/patients", "host": ["{{gateway}}"], "path": ["api","patients"] },
+            "description": "Doit retourner 403 — token invalide."
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "🔐 Auth Service",
+      "description": "Authentification — inscription, connexion, profil",
+      "item": [
+        {
+          "name": "Register — Nouvel utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) {",
+                  "  pm.collectionVariables.set('token', json.token);",
+                  "  console.log('Token saved:', json.token.substring(0, 30) + '...');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dr. Sophie Mercier\",\n  \"email\": \"sophie.mercier@myheart.com\",\n  \"password\": \"Password@123\",\n  \"role\": \"doctor\",\n  \"department\": \"Cardiologie\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/auth/register", "host": ["{{gateway}}"], "path": ["api","auth","register"] },
+            "description": "Créer un nouvel utilisateur. Le token JWT est automatiquement sauvegardé."
+          }
+        },
+        {
+          "name": "Login — Admin ⭐ (Exécuter en premier)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) {",
+                  "  pm.collectionVariables.set('token', json.token);",
+                  "  pm.test('Token JWT reçu', () => pm.expect(json.token).to.be.a('string'));",
+                  "  pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "  console.log('✅ Token sauvegardé avec succès');",
+                  "} else {",
+                  "  pm.test('Login échoué', () => pm.expect.fail('Pas de token dans la réponse'));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@myheart.com\",\n  \"password\": \"Admin@1234\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/auth/login", "host": ["{{gateway}}"], "path": ["api","auth","login"] },
+            "description": "⭐ COMMENCER ICI — Se connecter avec le compte admin. Le token JWT est automatiquement stocké dans {{token}}."
+          }
+        },
+        {
+          "name": "Login — Mauvais mot de passe (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@myheart.com\",\n  \"password\": \"mauvaismdp\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/auth/login", "host": ["{{gateway}}"], "path": ["api","auth","login"] }
+          }
+        },
+        {
+          "name": "Profil connecté (me)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/auth/me", "host": ["{{gateway}}"], "path": ["api","auth","me"] },
+            "description": "Récupère les informations de l'utilisateur connecté à partir du token JWT."
+          }
+        },
+        {
+          "name": "Liste des utilisateurs",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/auth/users", "host": ["{{gateway}}"], "path": ["api","auth","users"] }
+          }
+        },
+        {
+          "name": "[Direct] Health Check Auth Service",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{auth_url}}/health", "host": ["{{auth_url}}"], "path": ["health"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "👥 Patient Service",
+      "description": "Gestion complète des dossiers patients",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/patients/health", "host": ["{{gateway}}"], "path": ["api","patients","health"] }
+          }
+        },
+        {
+          "name": "Créer un patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) {",
+                  "  pm.collectionVariables.set('patient_id', json.id.toString());",
+                  "  pm.test('Patient créé avec ID', () => pm.expect(json.id).to.be.a('number'));",
+                  "  console.log('Patient ID sauvegardé:', json.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Alice\",\n  \"last_name\": \"Martin\",\n  \"email\": \"alice.martin@email.com\",\n  \"phone\": \"+33 6 12 34 56 78\",\n  \"birth_date\": \"1985-04-15\",\n  \"gender\": \"F\",\n  \"blood_type\": \"A+\",\n  \"address\": \"12 Rue de la Paix, Paris 75001\",\n  \"allergies\": \"Pénicilline, Aspirine\",\n  \"emergency_contact\": \"Paul Martin - +33 6 98 76 54 32\",\n  \"insurance_number\": \"185046312345678\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/patients", "host": ["{{gateway}}"], "path": ["api","patients"] },
+            "description": "Crée un nouveau patient. L'ID est automatiquement sauvegardé dans {{patient_id}}."
+          }
+        },
+        {
+          "name": "Créer un 2ème patient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Mohamed\",\n  \"last_name\": \"Benali\",\n  \"email\": \"m.benali@email.com\",\n  \"phone\": \"+33 7 65 43 21 09\",\n  \"birth_date\": \"1972-11-03\",\n  \"gender\": \"M\",\n  \"blood_type\": \"O+\",\n  \"address\": \"5 Avenue des Fleurs, Lyon 69001\",\n  \"allergies\": \"\",\n  \"insurance_number\": \"172114567890123\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/patients", "host": ["{{gateway}}"], "path": ["api","patients"] }
+          }
+        },
+        {
+          "name": "Lister tous les patients",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/patients", "host": ["{{gateway}}"], "path": ["api","patients"] }
+          }
+        },
+        {
+          "name": "Rechercher un patient",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{gateway}}/api/patients?search=alice",
+              "host": ["{{gateway}}"], "path": ["api","patients"],
+              "query": [{ "key": "search", "value": "alice" }]
+            },
+            "description": "Recherche par prénom, nom ou email."
+          }
+        },
+        {
+          "name": "Obtenir un patient par ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/patients/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","patients","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Statistiques patients",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/patients/stats/summary", "host": ["{{gateway}}"], "path": ["api","patients","stats","summary"] }
+          }
+        },
+        {
+          "name": "Modifier un patient",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Alice\",\n  \"last_name\": \"Martin-Dupont\",\n  \"email\": \"alice.martin@email.com\",\n  \"phone\": \"+33 6 11 22 33 44\",\n  \"blood_type\": \"A+\",\n  \"allergies\": \"Pénicilline, Aspirine, Ibuprofène\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/patients/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","patients","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Patient inexistant (404)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/patients/99999", "host": ["{{gateway}}"], "path": ["api","patients","99999"] }
+          }
+        },
+        {
+          "name": "Supprimer un patient",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{gateway}}/api/patients/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","patients","{{patient_id}}"] },
+            "description": "⚠️ Suppression irréversible."
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "📅 Appointment Service",
+      "description": "Gestion des rendez-vous — déclenche automatiquement la facturation et les notifications",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/appointments/health", "host": ["{{gateway}}"], "path": ["api","appointments","health"] }
+          }
+        },
+        {
+          "name": "Créer un rendez-vous ⭐ (déclenche Billing + Notification)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) {",
+                  "  pm.collectionVariables.set('appointment_id', json.id.toString());",
+                  "  pm.test('RDV créé', () => pm.expect(json.id).to.be.a('number'));",
+                  "  pm.test('Statut scheduled', () => pm.expect(json.status).to.equal('scheduled'));",
+                  "  console.log('✅ RDV créé, ID:', json.id, '→ Billing et Notification déclenchés');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"doctor_name\": \"Dr. Sophie Mercier\",\n  \"specialty\": \"Cardiologie\",\n  \"date_time\": \"2026-03-15T10:00:00\",\n  \"duration_min\": 30,\n  \"reason\": \"Contrôle cardiologique annuel\",\n  \"room\": \"Salle 201\",\n  \"notes\": \"Patient suivi depuis 2022\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/appointments", "host": ["{{gateway}}"], "path": ["api","appointments"] },
+            "description": "⭐ Crée un RDV ET déclenche automatiquement :\n1. Le Billing Service → génère une facture de 150€\n2. Le Notification Service → envoie une confirmation"
+          }
+        },
+        {
+          "name": "Créer un 2ème rendez-vous",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"doctor_name\": \"Dr. Jean Dupuis\",\n  \"specialty\": \"Médecine générale\",\n  \"date_time\": \"2026-03-20T14:30:00\",\n  \"duration_min\": 20,\n  \"reason\": \"Renouvellement ordonnance\",\n  \"room\": \"Cabinet 5\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/appointments", "host": ["{{gateway}}"], "path": ["api","appointments"] }
+          }
+        },
+        {
+          "name": "Lister tous les rendez-vous",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/appointments", "host": ["{{gateway}}"], "path": ["api","appointments"] }
+          }
+        },
+        {
+          "name": "Filtrer par statut (scheduled)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{gateway}}/api/appointments?status=scheduled",
+              "host": ["{{gateway}}"], "path": ["api","appointments"],
+              "query": [{ "key": "status", "value": "scheduled" }]
+            }
+          }
+        },
+        {
+          "name": "Statistiques du jour",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/appointments/stats/today", "host": ["{{gateway}}"], "path": ["api","appointments","stats","today"] }
+          }
+        },
+        {
+          "name": "RDV d'un patient",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/appointments/patient/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","appointments","patient","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Obtenir un RDV par ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/appointments/{{appointment_id}}", "host": ["{{gateway}}"], "path": ["api","appointments","{{appointment_id}}"] }
+          }
+        },
+        {
+          "name": "Marquer comme terminé",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\",\n  \"notes\": \"Consultation terminée sans incident. Prochain RDV dans 6 mois.\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/appointments/{{appointment_id}}", "host": ["{{gateway}}"], "path": ["api","appointments","{{appointment_id}}"] }
+          }
+        },
+        {
+          "name": "Annuler un rendez-vous",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{gateway}}/api/appointments/{{appointment_id}}", "host": ["{{gateway}}"], "path": ["api","appointments","{{appointment_id}}"] },
+            "description": "Passe le statut à 'cancelled' (suppression douce)."
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "💳 Billing Service",
+      "description": "Facturation avec TVA 20% calculée automatiquement",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/billing/health", "host": ["{{gateway}}"], "path": ["api","billing","health"] }
+          }
+        },
+        {
+          "name": "Statistiques financières",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Contient total_amount', () => pm.expect(json).to.have.property('total_amount'));",
+                  "console.log('Stats billing:', JSON.stringify(json, null, 2));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/billing/stats/summary", "host": ["{{gateway}}"], "path": ["api","billing","stats","summary"] }
+          }
+        },
+        {
+          "name": "Lister toutes les factures",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/billing", "host": ["{{gateway}}"], "path": ["api","billing"] }
+          }
+        },
+        {
+          "name": "Factures en attente",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{gateway}}/api/billing?status=pending",
+              "host": ["{{gateway}}"], "path": ["api","billing"],
+              "query": [{ "key": "status", "value": "pending" }]
+            }
+          }
+        },
+        {
+          "name": "Factures d'un patient",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/billing/patient/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","billing","patient","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Obtenir une facture par ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('invoice_id', json.id.toString());"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/billing/{{invoice_id}}", "host": ["{{gateway}}"], "path": ["api","billing","{{invoice_id}}"] }
+          }
+        },
+        {
+          "name": "Créer une facture manuellement",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"service_type\": \"Radiologie\",\n  \"description\": \"IRM cérébrale avec injection de produit de contraste\",\n  \"amount\": 380.00\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/billing", "host": ["{{gateway}}"], "path": ["api","billing"] },
+            "description": "La TVA 20% est calculée automatiquement. Total = montant + TVA."
+          }
+        },
+        {
+          "name": "Payer une facture (carte)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_method\": \"card\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/billing/{{invoice_id}}/pay", "host": ["{{gateway}}"], "path": ["api","billing","{{invoice_id}}","pay"] }
+          }
+        },
+        {
+          "name": "Payer une facture (cash)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_method\": \"cash\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/billing/{{invoice_id}}/pay", "host": ["{{gateway}}"], "path": ["api","billing","{{invoice_id}}","pay"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "🔬 Laboratory Service (FastAPI + MongoDB)",
+      "description": "Rapports de laboratoire — données non structurées (NoSQL MongoDB). Swagger disponible sur http://localhost:3004/docs",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/laboratory/health", "host": ["{{gateway}}"], "path": ["api","laboratory","health"] }
+          }
+        },
+        {
+          "name": "Créer un rapport — Bilan sanguin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json._id) {",
+                  "  pm.collectionVariables.set('report_id', json._id);",
+                  "  pm.test('Rapport créé avec _id MongoDB', () => pm.expect(json._id).to.be.a('string'));",
+                  "  console.log('Report MongoDB ID:', json._id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"doctor_name\": \"Dr. Sophie Mercier\",\n  \"test_type\": \"Hématologie\",\n  \"test_name\": \"NFS — Numération Formule Sanguine\",\n  \"results\": {\n    \"globules_rouges\": { \"valeur\": 4.8, \"unite\": \"T/L\", \"normal\": \"4.2-5.4\" },\n    \"hemoglobine\":     { \"valeur\": 13.5, \"unite\": \"g/dL\", \"normal\": \"12-16\" },\n    \"hematocrite\":     { \"valeur\": 40.2, \"unite\": \"%\", \"normal\": \"37-47\" },\n    \"globules_blancs\": { \"valeur\": 7.2, \"unite\": \"G/L\", \"normal\": \"4-10\" },\n    \"plaquettes\":      { \"valeur\": 250, \"unite\": \"G/L\", \"normal\": \"150-400\" }\n  },\n  \"reference_range\": \"Voir valeurs normales par paramètre\",\n  \"priority\": \"normal\",\n  \"notes\": \"Tous les paramètres dans les normes\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/laboratory", "host": ["{{gateway}}"], "path": ["api","laboratory"] }
+          }
+        },
+        {
+          "name": "Créer un rapport — Glycémie (urgent)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"doctor_name\": \"Dr. Jean Dupuis\",\n  \"test_type\": \"Biologie\",\n  \"test_name\": \"Glycémie à jeun\",\n  \"results\": {\n    \"glucose\": { \"valeur\": 6.8, \"unite\": \"mmol/L\", \"normal\": \"3.9-5.5\", \"alerte\": \"ÉLEVÉ\" },\n    \"HbA1c\":   { \"valeur\": 6.2, \"unite\": \"%\", \"normal\": \"<5.7\", \"alerte\": \"PRÉ-DIABÉTIQUE\" }\n  },\n  \"unit\": \"mmol/L\",\n  \"reference_range\": \"Glucose à jeun : 3.9-5.5 mmol/L\",\n  \"priority\": \"urgent\",\n  \"status\": \"pending\",\n  \"notes\": \"Valeurs supérieures à la normale — suivi recommandé\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/laboratory", "host": ["{{gateway}}"], "path": ["api","laboratory"] }
+          }
+        },
+        {
+          "name": "Créer un rapport — Imagerie IRM",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"doctor_name\": \"Dr. Isabelle Roux\",\n  \"test_type\": \"Imagerie\",\n  \"test_name\": \"IRM Cérébrale sans injection\",\n  \"results\": {\n    \"conclusion\": \"Examen dans les limites de la normale\",\n    \"parenchyme_cerebral\": \"Aspect normal pour l'âge\",\n    \"ventricules\": \"Calibre normal\",\n    \"espaces_sous_arachnoidiens\": \"Non élargis\",\n    \"anomalie_signal\": false,\n    \"duree_examen\": \"45 minutes\"\n  },\n  \"priority\": \"normal\",\n  \"notes\": \"Aucune lésion décelée\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/laboratory", "host": ["{{gateway}}"], "path": ["api","laboratory"] }
+          }
+        },
+        {
+          "name": "Lister tous les rapports",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/laboratory", "host": ["{{gateway}}"], "path": ["api","laboratory"] }
+          }
+        },
+        {
+          "name": "Filtrer par statut (pending)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{gateway}}/api/laboratory?status=pending",
+              "host": ["{{gateway}}"], "path": ["api","laboratory"],
+              "query": [{ "key": "status", "value": "pending" }]
+            }
+          }
+        },
+        {
+          "name": "Statistiques laboratoire",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/laboratory/stats/summary", "host": ["{{gateway}}"], "path": ["api","laboratory","stats","summary"] }
+          }
+        },
+        {
+          "name": "Rapports d'un patient",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/laboratory/patient/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","laboratory","patient","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Obtenir un rapport par ID MongoDB",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/laboratory/{{report_id}}", "host": ["{{gateway}}"], "path": ["api","laboratory","{{report_id}}"] },
+            "description": "Utilise {{report_id}} — un ObjectId MongoDB (format hex 24 chars)"
+          }
+        },
+        {
+          "name": "Marquer rapport comme prêt",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ready\",\n  \"notes\": \"Analyse complète. Résultats validés par le biologiste.\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/laboratory/{{report_id}}", "host": ["{{gateway}}"], "path": ["api","laboratory","{{report_id}}"] }
+          }
+        },
+        {
+          "name": "Marquer rapport comme examiné",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"reviewed\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/laboratory/{{report_id}}", "host": ["{{gateway}}"], "path": ["api","laboratory","{{report_id}}"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "📋 Medical Records Service",
+      "description": "Dossiers médicaux et historique des consultations",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/records/health", "host": ["{{gateway}}"], "path": ["api","records","health"] }
+          }
+        },
+        {
+          "name": "Créer un dossier médical",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('record_id', json.id.toString());"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"appointment_id\": {{appointment_id}},\n  \"doctor_name\": \"Dr. Sophie Mercier\",\n  \"record_type\": \"Consultation\",\n  \"symptoms\": \"Palpitations, essoufflement à l'effort, fatigue chronique\",\n  \"diagnosis\": \"Arythmie bénigne — extrasystoles ventriculaires isolées\",\n  \"treatment\": \"Surveillance clinique, ECG de contrôle dans 3 mois, réduction du stress\",\n  \"medications\": \"Magnésium 300mg/j pendant 1 mois\",\n  \"follow_up_date\": \"2026-06-15\",\n  \"is_confidential\": false,\n  \"notes\": \"Patiente anxieuse, bien informée sur sa condition. Pas d'intervention médicamenteuse immédiate nécessaire.\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/records", "host": ["{{gateway}}"], "path": ["api","records"] }
+          }
+        },
+        {
+          "name": "Créer un dossier — Urgences",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"doctor_name\": \"Dr. Marc Leroy\",\n  \"record_type\": \"Urgences\",\n  \"symptoms\": \"Douleur thoracique intense, dyspnée, sudation\",\n  \"diagnosis\": \"Syndrome coronarien — suspicion d'angor instable\",\n  \"treatment\": \"Mise en observation 24h, ECG continu, troponines toutes les 3h, aspirine 250mg\",\n  \"medications\": \"Aspirine 250mg IV, Héparine 5000 UI, Trinitrine si douleur\",\n  \"follow_up_date\": \"2026-03-16\",\n  \"is_confidential\": true,\n  \"notes\": \"Transfert en cardiologie prévu si troponines positives\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/records", "host": ["{{gateway}}"], "path": ["api","records"] }
+          }
+        },
+        {
+          "name": "Lister tous les dossiers",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/records", "host": ["{{gateway}}"], "path": ["api","records"] }
+          }
+        },
+        {
+          "name": "Dossiers d'un patient",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/records/patient/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","records","patient","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Obtenir un dossier par ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/records/{{record_id}}", "host": ["{{gateway}}"], "path": ["api","records","{{record_id}}"] }
+          }
+        },
+        {
+          "name": "Mettre à jour un dossier",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"treatment\": \"Surveillance clinique, ECG de contrôle dans 3 mois, réduction du stress, yoga recommandé\",\n  \"notes\": \"Patient revenu pour suivi. Amélioration notable des symptômes.\",\n  \"follow_up_date\": \"2026-09-01\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/records/{{record_id}}", "host": ["{{gateway}}"], "path": ["api","records","{{record_id}}"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "💊 Pharmacy Service",
+      "description": "Prescriptions médicales et gestion de l'inventaire",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/pharmacy/health", "host": ["{{gateway}}"], "path": ["api","pharmacy","health"] }
+          }
+        },
+        {
+          "name": "Créer une prescription",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('prescription_id', json.id.toString());"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"doctor_name\": \"Dr. Sophie Mercier\",\n  \"diagnosis\": \"Arythmie bénigne + carence en magnésium\",\n  \"expiry_date\": \"2026-06-15\",\n  \"medications\": [\n    {\n      \"name\": \"Magnésium 300mg\",\n      \"dosage\": \"300mg\",\n      \"frequency\": \"1 fois/jour\",\n      \"duration\": \"30 jours\"\n    },\n    {\n      \"name\": \"Paracétamol 1g\",\n      \"dosage\": \"1g\",\n      \"frequency\": \"Si douleur (max 3/j)\",\n      \"duration\": \"Au besoin\"\n    }\n  ],\n  \"notes\": \"À prendre avec les repas. Éviter l'alcool.\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/pharmacy", "host": ["{{gateway}}"], "path": ["api","pharmacy"] }
+          }
+        },
+        {
+          "name": "Créer prescription multi-médicaments",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"doctor_name\": \"Dr. Jean Dupuis\",\n  \"diagnosis\": \"Pré-diabète — glycémie élevée\",\n  \"expiry_date\": \"2026-09-01\",\n  \"medications\": [\n    {\n      \"name\": \"Metformine 500mg\",\n      \"dosage\": \"500mg\",\n      \"frequency\": \"2 fois/jour (matin et soir)\",\n      \"duration\": \"6 mois\"\n    },\n    {\n      \"name\": \"Vitamine D3 1000UI\",\n      \"dosage\": \"1000 UI\",\n      \"frequency\": \"1 fois/jour\",\n      \"duration\": \"3 mois\"\n    },\n    {\n      \"name\": \"Omega-3 1g\",\n      \"dosage\": \"1g\",\n      \"frequency\": \"1 fois/jour avec repas\",\n      \"duration\": \"3 mois\"\n    }\n  ],\n  \"notes\": \"Régime alimentaire pauvre en sucres rapides recommandé. Contrôle glycémique dans 3 mois.\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/pharmacy", "host": ["{{gateway}}"], "path": ["api","pharmacy"] }
+          }
+        },
+        {
+          "name": "Lister toutes les prescriptions",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/pharmacy", "host": ["{{gateway}}"], "path": ["api","pharmacy"] }
+          }
+        },
+        {
+          "name": "Prescriptions d'un patient",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/pharmacy/patient/{{patient_id}}", "host": ["{{gateway}}"], "path": ["api","pharmacy","patient","{{patient_id}}"] }
+          }
+        },
+        {
+          "name": "Délivrer une prescription",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{gateway}}/api/pharmacy/{{prescription_id}}/dispense", "host": ["{{gateway}}"], "path": ["api","pharmacy","{{prescription_id}}","dispense"] },
+            "description": "Marque la prescription comme délivrée par le pharmacien."
+          }
+        },
+        {
+          "name": "Inventaire des médicaments",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/pharmacy/inventory", "host": ["{{gateway}}"], "path": ["api","pharmacy","inventory"] }
+          }
+        },
+        {
+          "name": "Médicaments en stock faible",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/pharmacy/inventory/low-stock", "host": ["{{gateway}}"], "path": ["api","pharmacy","inventory","low-stock"] },
+            "description": "Retourne les médicaments dont le stock est inférieur ou égal au stock minimum."
+          }
+        },
+        {
+          "name": "Réapprovisionner un médicament",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 100\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/pharmacy/inventory/1/stock", "host": ["{{gateway}}"], "path": ["api","pharmacy","inventory","1","stock"] },
+            "description": "Ajoute la quantité au stock existant du médicament ID=1."
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "🔔 Notification Service",
+      "description": "Centre de notifications — alimenté automatiquement par les autres services",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/notifications/health", "host": ["{{gateway}}"], "path": ["api","notifications","health"] }
+          }
+        },
+        {
+          "name": "Toutes les notifications",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/notifications", "host": ["{{gateway}}"], "path": ["api","notifications"] }
+          }
+        },
+        {
+          "name": "Notifications non lues",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{gateway}}/api/notifications?unread=true",
+              "host": ["{{gateway}}"], "path": ["api","notifications"],
+              "query": [{ "key": "unread", "value": "true" }]
+            }
+          }
+        },
+        {
+          "name": "Compteur de non-lues",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/notifications/count/unread", "host": ["{{gateway}}"], "path": ["api","notifications","count","unread"] }
+          }
+        },
+        {
+          "name": "Créer une notification manuelle",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"system\",\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Alice Martin\",\n  \"message\": \"Rappel : votre prochain rendez-vous est dans 48 heures.\",\n  \"channel\": \"system\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/notifications", "host": ["{{gateway}}"], "path": ["api","notifications"] }
+          }
+        },
+        {
+          "name": "Marquer une notification comme lue",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{gateway}}/api/notifications/1/read", "host": ["{{gateway}}"], "path": ["api","notifications","1","read"] }
+          }
+        },
+        {
+          "name": "Tout marquer comme lu",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{gateway}}/api/notifications/read/all", "host": ["{{gateway}}"], "path": ["api","notifications","read","all"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "🧪 Scénarios de test complets",
+      "description": "Scénarios bout-en-bout pour tester les flux inter-services",
+      "item": [
+        {
+          "name": "SCÉNARIO 1 — Setup : Créer patient test",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) {",
+                  "  pm.collectionVariables.set('patient_id', json.id.toString());",
+                  "  pm.test('Patient de test créé, ID: ' + json.id, () => pm.expect(json.id).to.be.a('number'));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Test\",\n  \"last_name\": \"Patient\",\n  \"email\": \"test.patient.{{$timestamp}}@myheart.com\",\n  \"phone\": \"+33 6 00 00 00 00\",\n  \"birth_date\": \"1990-01-01\",\n  \"gender\": \"M\",\n  \"blood_type\": \"B+\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/patients", "host": ["{{gateway}}"], "path": ["api","patients"] }
+          }
+        },
+        {
+          "name": "SCÉNARIO 2 — Créer RDV → vérifie auto-facturation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('RDV créé (201)', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('appointment_id', json.id.toString());",
+                  "pm.test('Statut scheduled', () => pm.expect(json.status).to.equal('scheduled'));",
+                  "console.log('⚡ RDV créé → Billing Service et Notification Service ont été déclenchés automatiquement');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"patient_name\": \"Test Patient\",\n  \"doctor_name\": \"Dr. Test\",\n  \"specialty\": \"Neurologie\",\n  \"date_time\": \"2026-04-01T09:00:00\",\n  \"duration_min\": 45,\n  \"reason\": \"Consultation neurologique de routine\",\n  \"room\": \"Salle 301\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/appointments", "host": ["{{gateway}}"], "path": ["api","appointments"] }
+          }
+        },
+        {
+          "name": "SCÉNARIO 3 — Vérifier facture auto-générée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "const invoices = pm.response.json();",
+                  "const found = invoices.find(i => i.patient_id == pm.collectionVariables.get('patient_id'));",
+                  "pm.test('Facture auto-générée trouvée', () => {",
+                  "  pm.expect(found).to.not.be.undefined;",
+                  "  pm.expect(found.status).to.equal('pending');",
+                  "});",
+                  "if (found) {",
+                  "  pm.collectionVariables.set('invoice_id', found.id.toString());",
+                  "  console.log('✅ Facture auto-générée: ID', found.id, '| Montant TTC:', found.total_amount, '€');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{gateway}}/api/billing/patient/{{patient_id}}",
+              "host": ["{{gateway}}"], "path": ["api","billing","patient","{{patient_id}}"]
+            },
+            "description": "Vérifie que le Billing Service a bien créé une facture automatiquement lors de la création du RDV."
+          }
+        },
+        {
+          "name": "SCÉNARIO 4 — Vérifier notification auto-envoyée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "const notifs = pm.response.json();",
+                  "const found = notifs.find(n => n.type === 'appointment_created');",
+                  "pm.test('Notification de confirmation RDV créée', () => {",
+                  "  pm.expect(found).to.not.be.undefined;",
+                  "});",
+                  "if (found) console.log('✅ Notification trouvée:', found.message);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/notifications", "host": ["{{gateway}}"], "path": ["api","notifications"] },
+            "description": "Vérifie que le Notification Service a reçu la notification envoyée par Appointment Service."
+          }
+        },
+        {
+          "name": "SCÉNARIO 5 — Payer la facture",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Paiement accepté (200)', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Statut passé à paid', () => pm.expect(json.status).to.equal('paid'));",
+                  "pm.test('Méthode de paiement enregistrée', () => pm.expect(json.payment_method).to.equal('virement'));",
+                  "console.log('✅ Facture payée le', json.paid_at);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_method\": \"virement\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/billing/{{invoice_id}}/pay", "host": ["{{gateway}}"], "path": ["api","billing","{{invoice_id}}","pay"] }
+          }
+        },
+        {
+          "name": "SCÉNARIO 6 — Compléter le flux médical",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": {{patient_id}},\n  \"appointment_id\": {{appointment_id}},\n  \"doctor_name\": \"Dr. Test\",\n  \"record_type\": \"Consultation\",\n  \"symptoms\": \"Céphalées récurrentes, troubles de la concentration\",\n  \"diagnosis\": \"Migraine de tension — sans aura\",\n  \"treatment\": \"Repos, hydratation, ibuprofène si douleur > 6/10\",\n  \"medications\": \"Ibuprofène 400mg si nécessaire\",\n  \"follow_up_date\": \"2026-07-01\",\n  \"notes\": \"Consultation neurologique de suivi recommandée dans 3 mois\"\n}"
+            },
+            "url": { "raw": "{{gateway}}/api/records", "host": ["{{gateway}}"], "path": ["api","records"] },
+            "description": "Crée le dossier médical suite à la consultation."
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "🏥 Health Checks — Tous les services",
+      "description": "Vérification de l'état de santé de chaque microservice directement (sans Gateway)",
+      "item": [
+        {
+          "name": "Gateway :8080",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:8080/health", "host": ["http://localhost:8080"], "path": ["health"] } }
+        },
+        {
+          "name": "Auth Service :3000",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3000/health", "host": ["http://localhost:3000"], "path": ["health"] } }
+        },
+        {
+          "name": "Patient Service :3001",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3001/health", "host": ["http://localhost:3001"], "path": ["health"] } }
+        },
+        {
+          "name": "Appointment Service :3002",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3002/health", "host": ["http://localhost:3002"], "path": ["health"] } }
+        },
+        {
+          "name": "Billing Service :3003",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3003/health", "host": ["http://localhost:3003"], "path": ["health"] } }
+        },
+        {
+          "name": "Laboratory Service :3004",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3004/health", "host": ["http://localhost:3004"], "path": ["health"] } }
+        },
+        {
+          "name": "Medical Records :3005",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3005/health", "host": ["http://localhost:3005"], "path": ["health"] } }
+        },
+        {
+          "name": "Pharmacy Service :3006",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3006/health", "host": ["http://localhost:3006"], "path": ["health"] } }
+        },
+        {
+          "name": "Notification Service :3007",
+          "request": { "method": "GET", "url": { "raw": "http://localhost:3007/health", "host": ["http://localhost:3007"], "path": ["health"] } }
+        }
+      ]
+    }
+
+  ]
+}
