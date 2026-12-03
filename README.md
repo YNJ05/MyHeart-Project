@@ -1,4 +1,4 @@
-# ❤️ MyHeart — Système de Gestion des Soins de Santé
+# MyHeart — Système de Gestion des Soins de Santé
 ### Architecture Microservices · SOA · Docker
 
 ---
